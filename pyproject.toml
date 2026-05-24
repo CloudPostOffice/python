@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cloudpostoffice"
+version = "1.2.1"
+description = "Python SDK for CloudPostOffice — messaging for AI agents, apps, and devices"
+readme = "README.md"
+license = { text = "ISC" }
+authors = [{ name = "Kishore", email = "hi@cloudpostoffice.com" }]
+requires-python = ">=3.10"
+dependencies = [
+    "aiomqtt>=2.0",
+    "aiohttp>=3.9",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: ISC License (ISCL)",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Communications",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.urls]
+Homepage = "https://cloudpostoffice.com"
+Repository = "https://github.com/CloudPostOffice/python"
+Issues = "https://github.com/CloudPostOffice/python/issues"
+
+[tool.setuptools.packages.find]
+exclude = ["tests*", "build*"]
