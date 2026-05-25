@@ -2,7 +2,7 @@ from setuptools import find_packages, setup
 
 setup(
     name="cloudpostoffice",
-    version="1.0.0",
+    version="1.2.3",
     description="Python SDK for CloudPostOffice — messaging for AI agents, apps, and devices",
     long_description=open("README.md", encoding="utf-8").read(),
     long_description_content_type="text/markdown",
