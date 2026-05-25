@@ -10,11 +10,10 @@ Setup:
     3. python tests/run_all.py
 
 Environment variables (loaded from .env.test at the repo root):
-    CPO_BASE_URL
-    CPO_TEST_DEVICE_1_ID
-    CPO_TEST_DEVICE_1_SECRET
-    CPO_TEST_DEVICE_2_ID
-    CPO_TEST_DEVICE_2_SECRET
+    CPO_TEST_POSTBOX_1_ID
+    CPO_TEST_POSTBOX_1_SECRET
+    CPO_TEST_POSTBOX_2_ID
+    CPO_TEST_POSTBOX_2_SECRET
 """
 
 from __future__ import annotations
@@ -41,16 +40,19 @@ if os.path.exists(_ENV_FILE):
                     os.environ[_key] = _val
 
 _REQUIRED = [
-    "CPO_BASE_URL",
-    "CPO_TEST_DEVICE_1_ID",
-    "CPO_TEST_DEVICE_1_SECRET",
-    "CPO_TEST_DEVICE_2_ID",
-    "CPO_TEST_DEVICE_2_SECRET",
+    "CPO_TEST_POSTBOX_1_ID",
+    "CPO_TEST_POSTBOX_1_SECRET",
+    "CPO_TEST_POSTBOX_2_ID",
+    "CPO_TEST_POSTBOX_2_SECRET",
 ]
 _missing = [k for k in _REQUIRED if not os.environ.get(k)]
 if _missing:
     print(f"Missing env vars in .env.test: {', '.join(_missing)}", file=sys.stderr)
     sys.exit(1)
+
+# Default to localhost for tests (mirrors Node.js behaviour)
+if not os.environ.get("CPO_BASE_URL"):
+    os.environ["CPO_BASE_URL"] = "http://localhost:3000"
 
 passed = 0
 failed = 0
@@ -115,7 +117,6 @@ def spawn_and_wait_for(
             buf.append(line)
             if ready_signal in line:
                 ready.set()
-        # EOF — process exited; unblock the caller if still waiting
         ready.set()
 
     threading.Thread(target=reader, daemon=True).start()
@@ -170,19 +171,10 @@ def spawn_and_wait_exit(
 def test_pub_sub() -> None:
     section("Pub / Sub (topic bus)")
 
-    # The subscriber is started first and kept alive.  Only after it confirms
-    # the broker subscription (prints "Subscribed to topic") do we run the
-    # publisher.  With MQTT QoS 1, publish() only returns once the broker has
-    # acknowledged the message (PUBACK), so the subscriber is guaranteed to
-    # receive it even though the publisher disconnects right after.
-
     sub_proc: subprocess.Popen | None = None
 
     try:
         sub_proc, sub_buf = spawn_and_wait_for("sub_test.py", "Subscribed to topic")
-        # sub_buf is the live shared buffer — the same background reader thread
-        # that found the ready signal keeps appending to it, so we must NOT
-        # open a second reader on sub_proc.stdout.
 
         code, output = spawn_and_wait_exit("pub_test.py")
         if code != 0:
@@ -190,7 +182,7 @@ def test_pub_sub() -> None:
             return
         pass_test("pub_test.py — published successfully")
 
-        time.sleep(2)  # wait for the broker to deliver the message to the subscriber
+        time.sleep(2)
 
         combined = "".join(sub_buf)
         if "news" in combined or "topic-news" in combined:
@@ -208,40 +200,36 @@ def test_pub_sub() -> None:
             sub_proc.kill()
 
 
-def test_device_send_receive() -> None:
-    section("Device send / listen")
+def test_postbox_send_receive() -> None:
+    section("Postbox send / listen")
 
-    # Device 2 is started first and kept alive waiting for messages.
-    # Only after it confirms it is listening do we let Device 1 send.
-
-    d2_proc: subprocess.Popen | None = None
+    p2_proc: subprocess.Popen | None = None
 
     try:
-        d2_proc, d2_buf = spawn_and_wait_for("device2.py", "Device 2 listening")
-        # d2_buf is the live shared buffer — no second reader thread needed.
+        p2_proc, p2_buf = spawn_and_wait_for("postbox2.py", "Postbox 2 listening")
 
-        code, output = spawn_and_wait_exit("device1.py")
+        code, output = spawn_and_wait_exit("postbox1.py")
         if code == 0 and "Message sent" in output:
-            pass_test("device1.py — message sent")
+            pass_test("postbox1.py — message sent")
         else:
-            fail_test("device1.py — send failed", output.strip())
+            fail_test("postbox1.py — send failed", output.strip())
 
-        time.sleep(2)  # wait for the broker to deliver the message to device 2
+        time.sleep(2)
 
-        combined = "".join(d2_buf)
+        combined = "".join(p2_buf)
         if "Received" in combined or "Hello" in combined:
-            pass_test("device2.py — message received")
+            pass_test("postbox2.py — message received")
         else:
             fail_test(
-                "device2.py — message not received",
+                "postbox2.py — message not received",
                 combined.strip() or "(no output)",
             )
 
     except TimeoutError as exc:
-        fail_test("device send/listen — timeout", str(exc))
+        fail_test("postbox send/listen — timeout", str(exc))
     finally:
-        if d2_proc:
-            d2_proc.kill()
+        if p2_proc:
+            p2_proc.kill()
 
 
 def test_unauth_publish() -> None:
@@ -264,13 +252,13 @@ def test_unauth_publish() -> None:
 
 def main() -> None:
     print("CloudPostOffice Python SDK — Integration Tests")
-    print(f"Base URL  : {os.environ['CPO_BASE_URL']}")
-    print(f"Device 1  : {os.environ['CPO_TEST_DEVICE_1_ID']}")
-    print(f"Device 2  : {os.environ['CPO_TEST_DEVICE_2_ID']}")
+    print(f"Base URL  : {os.environ.get('CPO_BASE_URL', 'https://cloudpostoffice.com (default)')}")
+    print(f"Postbox 1 : {os.environ['CPO_TEST_POSTBOX_1_ID']}")
+    print(f"Postbox 2 : {os.environ['CPO_TEST_POSTBOX_2_ID']}")
 
     try:
         test_pub_sub()
-        test_device_send_receive()
+        test_postbox_send_receive()
         test_unauth_publish()
     except Exception as exc:
         fail_test("Unexpected error", str(exc))

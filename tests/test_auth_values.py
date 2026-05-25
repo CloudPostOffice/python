@@ -27,24 +27,24 @@ if env_file.exists():
             if k and v and k not in os.environ:
                 os.environ[k] = v
 
-BASE_URL      = os.environ.get("CPO_BASE_URL", "https://cloudpostoffice.com")
-DEVICE_ID     = os.environ.get("CPO_TEST_DEVICE_1_ID", "")
-DEVICE_SECRET = os.environ.get("CPO_TEST_DEVICE_1_SECRET", "")
+BASE_URL       = os.environ.get("CPO_BASE_URL", "http://localhost:3000")
+POSTBOX_ID     = os.environ.get("CPO_TEST_POSTBOX_1_ID", "")
+POSTBOX_SECRET = os.environ.get("CPO_TEST_POSTBOX_1_SECRET", "")
 
 
 async def main() -> None:
-    if not DEVICE_ID or not DEVICE_SECRET:
-        print("ERROR: CPO_TEST_DEVICE_1_ID / CPO_TEST_DEVICE_1_SECRET not set")
+    if not POSTBOX_ID or not POSTBOX_SECRET:
+        print("ERROR: CPO_TEST_POSTBOX_1_ID / CPO_TEST_POSTBOX_1_SECRET not set")
         sys.exit(1)
 
-    print(f"Base URL : {BASE_URL}")
-    print(f"Device ID: {DEVICE_ID}")
+    print(f"Base URL  : {BASE_URL}")
+    print(f"Postbox ID: {POSTBOX_ID}")
     print()
 
     async with aiohttp.ClientSession() as session:
         async with session.post(
             f"{BASE_URL}/api/authenticate",
-            json={"deviceId": DEVICE_ID, "deviceSecret": DEVICE_SECRET},
+            json={"postboxId": POSTBOX_ID, "postboxSecret": POSTBOX_SECRET},
             timeout=aiohttp.ClientTimeout(total=15),
         ) as resp:
             data = await resp.json()
@@ -70,10 +70,10 @@ async def main() -> None:
         account_ref, project_id, *rest = parts
         print(f"  account_ref  : {account_ref!r}")
         print(f"  project_id   : {project_id!r}")
-        print(f"  device part  : {rest!r}")
+        print(f"  postbox part : {rest!r}")
         print()
         print("=== Expected topic paths ===")
-        print(f"  inbox  : {account_ref}/{project_id}/devices/{DEVICE_ID}")
+        print(f"  inbox  : {account_ref}/{project_id}/postboxes/{POSTBOX_ID}")
         print(f"  topic  : {account_ref}/{project_id}/topic/<name>")
     else:
         print(f"  WARNING: expected 3 parts, got {len(parts)}: {parts}")

@@ -1,7 +1,7 @@
 """
 Unit tests for clientId parsing.
 
-The auth API returns clientId as "accountRef:projectId:deviceId".
+The auth API returns clientId as "accountRef:projectId:postboxId".
 These tests verify that account_ref and project_id are extracted
 correctly and never contain a colon.
 
@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 
 def parse_client_id(client_id: str) -> tuple[str, str]:
-    """Mirror of the logic in Device._connection_loop."""
+    """Mirror of the logic in Postbox._connection_loop."""
     account_ref, project_id, *_ = client_id.split(":")
     return account_ref, project_id
 
@@ -40,25 +40,25 @@ def run_tests() -> None:
     print("-" * 30)
 
     # Standard 3-part clientId from the API
-    account_ref, project_id = parse_client_id("acct1:proj-abc:device-1")
+    account_ref, project_id = parse_client_id("acct1:proj-abc:proj-abc--postbox-1")
     check("account_ref from 3-part id", account_ref, "acct1")
     check("project_id from 3-part id", project_id, "proj-abc")
     check("project_id has no colon",   ":" not in project_id, True)
 
     # Realistic values matching the live API format
-    account_ref, project_id = parse_client_id("a1b2c3:proj-djsa1qqo:proj-djsa1qqo--device-1")
+    account_ref, project_id = parse_client_id("a1b2c3:proj-djsa1qqo:proj-djsa1qqo--postbox-1")
     check("realistic account_ref",      account_ref, "a1b2c3")
     check("realistic project_id",       project_id,  "proj-djsa1qqo")
     check("realistic project_id clean", ":" not in project_id, True)
 
-    # Extra colons in deviceId part must not pollute account_ref or project_id
-    account_ref, project_id = parse_client_id("acct:proj:device:with:extra:colons")
+    # Extra colons in postboxId part must not pollute account_ref or project_id
+    account_ref, project_id = parse_client_id("acct:proj:postbox:with:extra:colons")
     check("extra colons — account_ref", account_ref, "acct")
     check("extra colons — project_id",  project_id,  "proj")
     check("extra colons — no colon in project_id", ":" not in project_id, True)
 
     # Resulting topic prefix must match ACL pattern exactly
-    account_ref, project_id = parse_client_id("ref99:projX:devY")
+    account_ref, project_id = parse_client_id("ref99:projX:projX--postbox-1")
     topic_prefix = f"{account_ref}/{project_id}"
     check("topic prefix format",        topic_prefix, "ref99/projX")
     check("topic prefix has no colon",  ":" not in topic_prefix, True)

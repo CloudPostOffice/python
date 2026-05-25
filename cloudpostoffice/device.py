@@ -1,4 +1,4 @@
-"""Device class — authenticates with CloudPostOffice and manages a persistent MQTT session."""
+"""Postbox class — authenticates with CloudPostOffice and manages a persistent MQTT session."""
 
 from __future__ import annotations
 
@@ -22,28 +22,28 @@ BACKOFF_INITIAL = 1.0
 BACKOFF_MAX = 60.0
 
 
-class Device:
+class Postbox:
     """
-    A handle for a single CloudPostOffice device.
+    A handle for a single CloudPostOffice postbox.
 
     Authenticates automatically on first use and maintains a persistent MQTT
     connection with exponential-backoff reconnection.
 
     Usage::
 
-        d = Device("my-device-id", "my-secret")
-        await d.send(to="other-device", msg="hello")
-        await d.listen(lambda msg: print(msg))
+        p = Postbox("my-postbox-id", "my-secret")
+        await p.send(to="other-postbox", msg="hello")
+        await p.listen(lambda msg: print(msg))
     """
 
     def __init__(
         self,
-        device_id: str,
-        device_secret: str,
+        postbox_id: str,
+        postbox_secret: str,
         base_url: str = "https://cloudpostoffice.com",
     ) -> None:
-        self._id = device_id
-        self._secret = device_secret
+        self._id = postbox_id
+        self._secret = postbox_secret
         self._base_url = base_url.rstrip("/")
 
         self._auth: dict | None = None
@@ -70,22 +70,22 @@ class Device:
             raise ValueError(f'Topic name must not contain "--": "{name}"')
 
     async def send(self, *, to: str, msg: Any) -> None:
-        """Send a direct message to another device on the same account/project."""
+        """Send a direct message to another postbox on the same account/project."""
         if not to:
-            raise ValueError('send() requires a "to" parameter with the target device ID')
+            raise ValueError('send() requires a "to" parameter with the target postbox ID')
         await self._connect()
-        topic = self._topic(f"devices/{to}")
+        topic = self._topic(f"postboxes/{to}")
         payload = json.dumps({"from": self._id, "msg": msg, "ts": int(time.time() * 1000)})
         await self._publish(topic, payload)
 
-    async def listen(self, callback: Callable) -> "Device":
+    async def listen(self, callback: Callable) -> "Postbox":
         """
-        Register a callback for messages addressed to this device.
+        Register a callback for messages addressed to this postbox.
         Callback signature: fn(message) where message is {from, msg, ts}.
         Returns self for chaining.
         """
         await self._connect()
-        topic = self._topic(f"devices/{self._id}")
+        topic = self._topic(f"postboxes/{self._id}")
         await self._subscribe(topic, callback)
         return self
 
@@ -97,7 +97,7 @@ class Device:
         payload = message if isinstance(message, str) else json.dumps(message)
         await self._publish(topic, payload)
 
-    async def subscribe(self, topic_name: str, callback: Callable) -> "Device":
+    async def subscribe(self, topic_name: str, callback: Callable) -> "Postbox":
         """
         Subscribe to a named topic.
         Callback signature: fn(topic_name, message).
@@ -107,7 +107,6 @@ class Device:
         await self._connect()
         topic = self._topic(f"topic/{topic_name}")
 
-        # Wrap to match the expected (topic_name, msg) signature
         if asyncio.iscoroutinefunction(callback):
             async def wrapped(msg: Any, _t: str = topic_name, _cb: Callable = callback) -> None:
                 await _cb(_t, msg)
@@ -127,7 +126,7 @@ class Device:
     # ── Internals ─────────────────────────────────────────────────────────────
 
     async def _connect(self) -> None:
-        """Ensure the device is connected, starting the connection loop if needed."""
+        """Ensure the postbox is connected, starting the connection loop if needed."""
         if self._connected_event.is_set():
             return
 
@@ -135,24 +134,20 @@ class Device:
             self._connected_event.clear()
             self._connect_task = asyncio.create_task(self._connection_loop())
 
-        # Poll until connected, the background task fails, or we time out.
-        # Using a simple poll instead of asyncio.wait avoids CancelledError
-        # propagation edge-cases across nested except handlers on Python 3.10+.
         loop = asyncio.get_event_loop()
         deadline = loop.time() + CONNECT_TIMEOUT
 
         while not self._connected_event.is_set():
             if self._connect_task.done():
-                # Task exited early (e.g. auth error) — surface the real cause.
                 if not self._connect_task.cancelled():
-                    self._connect_task.result()  # re-raises stored exception
+                    self._connect_task.result()
                 raise ConnectionTimeoutError(
-                    f"MQTT connection timed out for device '{self._id}'"
+                    f"MQTT connection timed out for postbox '{self._id}'"
                 )
             remaining = deadline - loop.time()
             if remaining <= 0:
                 raise ConnectionTimeoutError(
-                    f"MQTT connection timed out for device '{self._id}'"
+                    f"MQTT connection timed out for postbox '{self._id}'"
                 )
             await asyncio.sleep(min(0.1, remaining))
 
@@ -161,7 +156,7 @@ class Device:
             try:
                 async with session.post(
                     f"{self._base_url}/api/authenticate",
-                    json={"deviceId": self._id, "deviceSecret": self._secret},
+                    json={"postboxId": self._id, "postboxSecret": self._secret},
                     timeout=aiohttp.ClientTimeout(total=15),
                 ) as resp:
                     data = await resp.json()
@@ -179,9 +174,6 @@ class Device:
     async def _connection_loop(self) -> None:
         self._auth = await self._authenticate()
         client_id: str = self._auth["clientId"]
-        # clientId format from the API is "accountRef:projectId:deviceId"
-        # Split into exactly 3 parts — never use maxsplit=1 which would
-        # collapse "projectId:deviceId" into a single wrong token.
         account_ref, project_id, *_ = client_id.split(":")
         self._account_ref = account_ref
         self._project_id = project_id
@@ -198,15 +190,15 @@ class Device:
                     password=self._auth["token"],
                     tls_context=self._tls_ctx,
                     protocol=aiomqtt.ProtocolVersion.V5,
+                    clean_start=False,
                 ) as client:
                     self._client = client
 
-                    # Re-subscribe all registered topics on every (re)connect
                     for topic_filter, _ in self._subscriptions:
                         await client.subscribe(topic_filter, qos=1)
 
                     self._connected_event.set()
-                    delay = BACKOFF_INITIAL  # reset backoff after successful connect
+                    delay = BACKOFF_INITIAL
 
                     async for message in client.messages:
                         if self._intentional_disconnect:
@@ -269,3 +261,7 @@ class Device:
         self._subscriptions.append((topic_filter, callback))
         if self._client is not None:
             await self._client.subscribe(topic_filter, qos=1)
+
+
+# Backward-compatible alias
+Device = Postbox

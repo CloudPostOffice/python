@@ -91,7 +91,7 @@ async def main():
     await d1.subscribe('news', on_news)
 
     # d2 publishes to the same topic
-    await d2.publish('news', 'CloudPostOffice is alive!')
+    await d2.publish('news', 'CloudPostOffice is live!')
 
 asyncio.run(main())
 ```

@@ -15,11 +15,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import cloudpostoffice as cpo
 
-base_url      = os.environ.get("CPO_BASE_URL", "https://cloudpostoffice.com")
-device_id     = os.environ["CPO_TEST_DEVICE_2_ID"]
-device_secret = os.environ["CPO_TEST_DEVICE_2_SECRET"]
+cpo.configure(base_url=os.environ.get("CPO_BASE_URL", "http://localhost:3000"))
 
-cpo.configure(base_url=base_url)
+postbox_id     = os.environ["CPO_TEST_POSTBOX_2_ID"]
+postbox_secret = os.environ["CPO_TEST_POSTBOX_2_SECRET"]
 
 
 def on_news(topic: str, msg) -> None:
@@ -27,11 +26,11 @@ def on_news(topic: str, msg) -> None:
 
 
 async def main() -> None:
-    print(f"Connecting as device: {device_id}")
-    d2 = cpo.device(device_id, device_secret)
+    print(f"Connecting as postbox: {postbox_id}")
+    p2 = cpo.postbox(postbox_id, postbox_secret)
     try:
         print("Authenticating and subscribing...")
-        await d2.subscribe("topic-news", on_news)
+        await p2.subscribe("topic-news", on_news)
         print("Subscribed to topic: news — waiting for messages...")
         await asyncio.Event().wait()
     except Exception as exc:

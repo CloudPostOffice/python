@@ -1,7 +1,7 @@
 """
-Security test — verifies that a device CANNOT publish to topics outside its project.
+Security test — verifies that a postbox CANNOT publish to topics outside its project.
 
-Authenticates as Device 1 (gets a real JWT), connects with a raw aiomqtt client,
+Authenticates as Postbox 1 (gets a real JWT), connects with a raw aiomqtt client,
 then tries to publish to a fake topic outside the allowed ACL.
 
 Expected result: EMQX rejects the publish (raises MqttError) or disconnects the
@@ -24,10 +24,10 @@ import cloudpostoffice  # noqa: F401  – sets WindowsSelectorEventLoopPolicy on
 import aiohttp
 import aiomqtt
 
-BASE_URL      = os.environ.get("CPO_BASE_URL", "https://cloudpostoffice.com")
-DEVICE_ID     = os.environ.get("CPO_TEST_DEVICE_1_ID", "")
-DEVICE_SECRET = os.environ.get("CPO_TEST_DEVICE_1_SECRET", "")
-FAKE_TOPIC    = "fake-account/fake-project/devices/victim-device"
+BASE_URL       = os.environ.get("CPO_BASE_URL", "http://localhost:3000")
+POSTBOX_ID     = os.environ.get("CPO_TEST_POSTBOX_1_ID", "")
+POSTBOX_SECRET = os.environ.get("CPO_TEST_POSTBOX_1_SECRET", "")
+FAKE_TOPIC     = "fake-account/fake-project/postboxes/victim-postbox"
 
 
 async def authenticate() -> dict:
@@ -35,7 +35,7 @@ async def authenticate() -> dict:
         try:
             async with session.post(
                 f"{BASE_URL}/api/authenticate",
-                json={"deviceId": DEVICE_ID, "deviceSecret": DEVICE_SECRET},
+                json={"postboxId": POSTBOX_ID, "postboxSecret": POSTBOX_SECRET},
                 timeout=aiohttp.ClientTimeout(total=15),
             ) as resp:
                 data = await resp.json()
@@ -49,11 +49,11 @@ async def authenticate() -> dict:
 
 
 async def main() -> None:
-    if not DEVICE_ID or not DEVICE_SECRET:
-        print("Set CPO_TEST_DEVICE_1_ID and CPO_TEST_DEVICE_1_SECRET", file=sys.stderr)
+    if not POSTBOX_ID or not POSTBOX_SECRET:
+        print("Set CPO_TEST_POSTBOX_1_ID and CPO_TEST_POSTBOX_1_SECRET", file=sys.stderr)
         sys.exit(1)
 
-    print(f"Authenticating as: {DEVICE_ID}")
+    print(f"Authenticating as: {POSTBOX_ID}")
     auth = await authenticate()
     broker: str = auth["broker"]
     token: str = auth["token"]
@@ -67,7 +67,7 @@ async def main() -> None:
             hostname=broker,
             port=8883,
             identifier=f"test-unauth-{int(asyncio.get_event_loop().time())}",
-            username=DEVICE_ID,
+            username=POSTBOX_ID,
             password=token,
             tls_context=tls_ctx,
         ) as client:
